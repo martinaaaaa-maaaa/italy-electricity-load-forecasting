@@ -69,19 +69,21 @@ Calendar columns use Europe/Rome. Monday is 0. Weekend is Saturday and Sunday. `
 
 ### Seasonal baselines
 
-Implemented in `split_config.py` and scored for 2024 in [`notebooks/marco/02_lightgbm_prediction_intervals.ipynb`](notebooks/marco/02_lightgbm_prediction_intervals.ipynb).
+Implemented in `split_config.py`. The 2024 files committed from [`notebooks/giovanni/baselines.ipynb`](notebooks/giovanni/baselines.ipynb) are under [`notebooks/giovanni/`](notebooks/giovanni/).
 
-- **Seasonal naive:** load at the same Europe/Rome clock time seven days earlier. In 2024 the source hour does not exist for 7 April at 02:00, so that hour is omitted (`n = 8,783`). A repeated fall-back hour uses the earlier UTC instant.
-- **Seasonal average:** mean load by local hour and weekday, estimated on the training rows available at the first 2024 cutoff.
-- **Terna:** `terna_forecast_mw`, unchanged.
+- **Seasonal naive:** load at the same Europe/Rome clock time seven days earlier. In 2024 the source hour does not exist for 7 April at 02:00 (`2024-04-07 00:00:00Z`), so that hour is omitted (`n = 8,783`). A repeated fall-back hour uses the earlier UTC instant. File: [`seasonal_naive.csv`](notebooks/giovanni/seasonal_naive.csv).
+- **Seasonal average:** mean load by local hour and weekday. [`seasonal_avg.csv`](notebooks/giovanni/seasonal_avg.csv) matches the profile on the 17,145 training targets already published at the first 2024 cutoff. The notebook source filters with `train.index < 2023-12-31 09:00 UTC`, which keeps 17,146 rows and does not reproduce that CSV. The cutoff cell's stored output is a `NameError`, and the metrics cell still prints the older 17,160-row MAE.
+- **Terna:** `terna_forecast_mw`, unchanged. File: [`terna.csv`](notebooks/giovanni/terna.csv). On 2024 validation the column is complete.
 
-Separate baseline prediction files were not saved. The scores are in [`notebooks/marco/results/validation_baseline_comparison.csv`](notebooks/marco/results/validation_baseline_comparison.csv).
+The notebook writes those three CSVs under `predictions/`. Those paths are absent; the committed copies are the files above.
 
 ### Ridge regression (Tomas)
 
-[`notebooks/tomas/linear_regression.ipynb`](notebooks/tomas/linear_regression.ipynb) fits scikit-learn `Ridge` on the training split. Features are one-hot local hour, weekday, and month, plus `is_weekend`, `is_holiday`, `is_summer`, `is_christmas_period`, and the 168-hour and 336-hour load lags. The encoder is fit on training rows only. There is no weather, no Terna column, and no 48-hour lag. Predictions: [`predictions/linreg_noweather.csv`](predictions/linreg_noweather.csv), checked with `check_predictions`.
+[`notebooks/tomas/linear_regression.ipynb`](notebooks/tomas/linear_regression.ipynb) fits scikit-learn `Ridge`. Features are one-hot local hour, weekday, and month, plus `is_weekend`, `is_holiday`, `is_summer`, `is_christmas_period`, and the 168-hour and 336-hour load lags. The encoder is fit on training rows only. There is no weather, no Terna column, and no 48-hour lag.
 
-The notebook also ranks holiday and Christmas-period days by mean absolute error. The largest 2024 daily errors are 25 December (about 12,217 MW), 26 December, and 24 December. On nine of the ten largest days the model over-predicts.
+The fit drops the last 15 rows of the sorted training split (`train.iloc[:-15]`). Those rows are the 15 targets still unpublished at 09:00 UTC on 31 December 2023, so the fit uses 17,145 rows. Predictions: [`predictions/linreg_noweather.csv`](predictions/linreg_noweather.csv). On all 8,784 validation hours the file scores MAE 2,019.77 MW and RMSE 3,106.70 MW, the figures printed in the notebook.
+
+The notebook also ranks holiday and Christmas-period days by mean absolute error. The largest 2024 daily errors are 25 December (about 12,216 MW), 26 December (about 11,363 MW), and 24 December. On nine of the ten largest days the model over-predicts.
 
 ### LightGBM point forecasts (Marco)
 
@@ -94,7 +96,7 @@ Hyperparameters are chosen by pooled MAE on four expanding local-day folds insid
 
 ### LightGBM point forecasts (Martina)
 
-[`notebooks/martina/task3_lgbm.ipynb`](notebooks/martina/task3_lgbm.ipynb) is a separate implementation. It adds a holiday-eve flag and a bridge-day flag, encodes hour and weekday as sine and cosine, and refits on the whole training split. The upper-bound version adds the six ERA5 temperatures and heating and cooling degree-hours at a base of 18°C, using the six-city mean at the target hour. The hyperparameter grid is `n_estimators` in {200, 400, 800}, `learning_rate` in {0.05, 0.1, 0.2}, and `num_leaves` in {15, 31, 63}, scored on the same style of training-only local-day folds. The notebook copy in the repository has no stored cell output, so the chosen hyperparameters are not recorded.
+[`notebooks/martina/task3_lgbm.ipynb`](notebooks/martina/task3_lgbm.ipynb) is a separate implementation. It adds a holiday-eve flag and a bridge-day flag, encodes hour and weekday as sine and cosine, and fits on the 17,145 training targets already published at the first 2024 cutoff. The upper-bound version adds the six ERA5 temperatures and heating and cooling degree-hours at a base of 18°C, using the six-city mean at the target hour. The hyperparameter grid is `n_estimators` in {200, 400, 800}, `learning_rate` in {0.05, 0.1, 0.2}, and `num_leaves` in {15, 31, 63}, scored on training-only local-day folds. The selected values are 800 trees, learning rate 0.2, and 15 leaves. Each selected value sits on the edge of that grid.
 
 Saved 2024 files:
 
@@ -112,22 +114,22 @@ Coverage tables and the two 2024 interval figures are under [`notebooks/marco/re
 
 ## 2024 validation results
 
-MAE and RMSE are in MW. Marco’s rows are the saved `all_available` scores. Martina’s and the Ridge rows are the scores of the saved prediction files, which contain every 2024 validation hour. On the 8,783 hours where the seasonal naive is also defined, Marco’s ordering is unchanged; both scopes are in the comparison CSV.
+The comparison of the committed prediction files is in [`notebooks/martina/model_comparison.ipynb`](notebooks/martina/model_comparison.ipynb). Every file was checked with `check_predictions`. MAE and RMSE are in MW, on the 8,783 hours where the seasonal naive is defined. Positive “vs naive” is a smaller error than the seasonal naive. Positive gap is a larger error than Terna. Full-precision scores, including the separate 8,784-hour sample, are in [`model_comparison_metrics.csv`](notebooks/martina/predictions/model_comparison_metrics.csv). The MAE order is the same on both samples.
 
-| Model | n | MAE | RMSE |
-|---|---:|---:|---:|
-| Seasonal naive | 8,783 | 1,975.1 | 3,177.2 |
-| Seasonal average | 8,784 | 2,718.7 | 3,654.0 |
-| Terna day-ahead forecast | 8,784 | 603.9 | 816.3 |
-| Ridge, no weather (Tomas) | 8,784 | 2,019.9 | 3,106.7 |
-| LightGBM, no weather (Marco) | 8,784 | 1,137.0 | 1,623.2 |
-| LightGBM, ERA5 upper bound (Marco) | 8,784 | 1,046.5 | 1,524.1 |
-| LightGBM, no weather (Martina) | 8,784 | 1,106.0 | 1,553.8 |
-| LightGBM, ERA5 upper bound (Martina) | 8,784 | 1,008.7 | 1,438.3 |
+| Model | Role | MAE | RMSE | MAE vs naive | MAE gap vs Terna |
+|---|---|---:|---:|---:|---:|
+| Seasonal naive | Operational, no weather | 1,975.14 | 3,177.19 | 0 | +1,371.16 MW |
+| Seasonal average | Operational, no weather | 2,718.83 | 3,654.15 | −37.65% | +2,114.85 MW |
+| Ridge, no weather (Tomas) | Operational, no weather | 2,020.00 | 3,106.87 | −2.27% | +1,416.02 MW |
+| LightGBM, no weather (Marco) | Operational, no weather | 1,137.11 | 1,623.27 | +42.43% | +533.13 MW |
+| LightGBM, no weather (Martina) | Operational, no weather | 1,102.52 | 1,547.68 | +44.18% | +498.54 MW |
+| LightGBM, ERA5 upper bound (Marco) | ERA5 upper bound | 1,046.55 | 1,524.20 | +47.01% | +442.57 MW |
+| LightGBM, ERA5 upper bound (Martina) | ERA5 upper bound | 998.56 | 1,409.87 | +49.44% | +394.57 MW |
+| Terna day-ahead forecast | Benchmark | 603.98 | 816.34 | +69.42% | 0 |
 
-Both LightGBM implementations beat the seasonal baselines. Terna’s published forecast remains substantially more accurate. The ERA5 versions reduce error relative to the no-weather model from the same notebook. They are upper bounds: ERA5 at the target hour was not known at 10:00 on D-1. Martina’s and Marco’s LightGBM models use different features, grids, and fitting windows, so the gap between them is not a controlled comparison.
+Both LightGBM implementations beat the seasonal naive. The Ridge forecast is slightly worse than that naive baseline on MAE and slightly better on RMSE. The seasonal average is worse than the naive forecast on both. Terna remains ahead of every model, including the ERA5 upper bounds. Those upper bounds use the temperature at the target hour, which was not known at 10:00 on D-1. Martina’s and Marco’s LightGBM models use different features and grids, so the gap between them is not a controlled comparison.
 
-The Ridge forecast is less accurate than the seasonal naive. A plain 168-hour UTC lag, which is not the seasonal naive, has MAE 1,986.7 MW on the same 8,784 hours in Tomas’s notebook.
+On all 8,784 validation hours, the Ridge file scores MAE 2,019.77 MW and RMSE 3,106.70 MW. A plain 168-hour UTC lag, which is not the seasonal naive, has MAE 1,986.7 MW on those hours in Tomas’s notebook.
 
 ### Interval coverage on 2024
 
@@ -158,7 +160,7 @@ The forecast notebook also expects an unzipped CSV and metadata files that are n
 
 **Terna revisions.** Lags and `terna_forecast_mw` are the values in the current ENTSO-E extract, not a snapshot taken at 10:00 on D-1. Whether the forecast column is the original day-ahead publication or a later revision is unresolved. The comparison with Terna is a comparison with this file.
 
-**Training is not consistent across models.** Tomas omits the 48-hour lag and one-hot encodes the calendar. Martina refits on every training row and adds eve, bridge, and degree-hour features. Marco drops training rows that are still unpublished at the first cutoff of each fit, and the conformal model stops before October 2023. Quantile intervals and conformal intervals therefore compare two full procedures. The difference is not the interval rule alone.
+**Training targets and model differences.** The seasonal-average CSV, the Ridge file, and both LightGBM fits use the 17,145 training targets already published at the first 2024 cutoff. Tomas drops those 15 hours with `iloc[:-15]` on the sorted training index. Giovanni’s seasonal-average notebook source uses a different filter and does not reproduce his CSV. The fitted models still differ in features: Tomas omits the 48-hour lag and one-hot encodes the calendar; Martina adds eve, bridge, and degree-hour features; Marco uses sine and cosine calendar features. The conformal model stops before October 2023. Quantile intervals and conformal intervals therefore compare two full procedures. The difference is not the interval rule alone.
 
 **Interval calibration.** Neither method reaches 80% on 2024. The conformal rule uses an expanding window of residuals that are already available at each cutoff. Load errors are temporally dependent, so the usual exchangeability coverage guarantee does not apply. Coverage is computed hour by hour; one radius is used for every hour of that forecast day. The reported 2024 coverage checks a rule that was fixed beforehand. Widening the intervals after seeing this year, and then quoting the new coverage on the same year, would no longer be an honest check.
 
@@ -184,9 +186,12 @@ check_predictions(
 
 To regenerate the saved scores, run:
 
+- [`notebooks/giovanni/baselines.ipynb`](notebooks/giovanni/baselines.ipynb)
 - [`notebooks/tomas/linear_regression.ipynb`](notebooks/tomas/linear_regression.ipynb)
 - [`notebooks/martina/task3_lgbm.ipynb`](notebooks/martina/task3_lgbm.ipynb)
 - [`notebooks/marco/02_lightgbm_prediction_intervals.ipynb`](notebooks/marco/02_lightgbm_prediction_intervals.ipynb)
+
+The held-out comparison of those files is [`notebooks/martina/model_comparison.ipynb`](notebooks/martina/model_comparison.ipynb).
 
 [`requirements.txt`](requirements.txt) pins the Open-Meteo client stack. The modeling notebooks also need `lightgbm`, `scikit-learn`, and `matplotlib`. The calendar notebook needs `holidays`. Re-downloading ENTSO-E requires a token in an untracked `.env`; [`test_entsoe.py`](test_entsoe.py) only checks a short connection. The processed tables used above are already in `data/processed/`.
 
@@ -196,7 +201,7 @@ Work on a feature branch and open a pull request into `main`. The repository his
 
 ## Remaining work
 
-**Error analysis.** Ridge holiday errors and the 2024 interval breakdowns by season, holiday, Ferragosto, and the training-selected August window are done. A consolidated error analysis — where each model fails, including August holidays and the heatwave definition — is still open. It belongs with the leader comparison of the existing prediction files.
+**Error analysis.** Ridge holiday errors and the 2024 interval breakdowns by season, holiday, Ferragosto, and the training-selected August window are done. The 2024 score comparison of the existing prediction files is in [`notebooks/martina/model_comparison.ipynb`](notebooks/martina/model_comparison.ipynb). A consolidated error analysis — where each model fails, including August holidays and the heatwave definition — is still open.
 
 **Final 2025 evaluation.** Run once, only for the baselines and the models chosen before looking at 2025. Call `final_test(df, confirm=True)`. The planned score uses 8,760 hours for the models and 8,759 hours for Terna, and names the excluded timestamp `2024-12-31T23:00:00Z`. This evaluation has not been run.
 
